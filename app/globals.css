@@ -77,6 +77,54 @@ input[type="reset"]:disabled {
   }
 }
 
+@keyframes danger-flash {
+  0% {
+    opacity: 0;
+    background: rgba(180, 28, 22, 0.92);
+  }
+  18% {
+    opacity: 1;
+    background: rgba(180, 28, 22, 0.78);
+  }
+  100% {
+    opacity: 1;
+    background: rgba(40, 8, 6, 0.72);
+  }
+}
+
+@keyframes danger-pop {
+  0% {
+    opacity: 0;
+    transform: scale(1.38) rotate(-2deg);
+  }
+  28% {
+    opacity: 1;
+    transform: scale(0.9) rotate(1.4deg);
+  }
+  48% {
+    transform: scale(1.08) translateX(-10px) rotate(-0.8deg);
+  }
+  68% {
+    transform: translateX(8px) rotate(0.6deg);
+  }
+  84% {
+    transform: translateX(-4px);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.danger-confirm-backdrop {
+  background: rgba(40, 8, 6, 0.72);
+  animation: danger-flash 0.28s ease both;
+}
+
+.danger-confirm-card {
+  animation: danger-pop 0.46s cubic-bezier(0.16, 1.15, 0.3, 1) both;
+}
+
 @keyframes toast-danger {
   0% {
     opacity: 0;
@@ -517,6 +565,17 @@ input[type="reset"]:disabled {
   }
 
   @keyframes toast-in {
+    from {
+      opacity: 1;
+      transform: none;
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes danger-pop {
     from {
       opacity: 1;
       transform: none;

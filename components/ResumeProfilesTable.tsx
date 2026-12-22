@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AssigneeFilter, useServerProfiles } from "@/components/AssigneeFilter";
 import { AssignUsersDialog } from "@/components/AssignUsersDialog";
+import { DangerConfirm } from "@/components/DangerConfirm";
 import { DataTable } from "@/components/DataTable";
 import { PaginationBar, paginateItems } from "@/components/PaginationBar";
 import { useToast } from "@/components/useToast";
@@ -56,6 +57,7 @@ export function ResumeProfilesTable({
     useState<ResumeProfileListItem | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkPending, setBulkPending] = useState(false);
+  const [pendingRemove, setPendingRemove] = useState<string[]>([]);
   const [sortKey, setSortKey] = useState<SortKey>("name");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [page, setPage] = useState(1);
@@ -148,15 +150,6 @@ export function ResumeProfilesTable({
   async function removeIds(ids: string[]) {
     const unique = [...new Set(ids)];
     if (unique.length === 0) return;
-    if (
-      !window.confirm(
-        unique.length === 1
-          ? "Remove this resume profile?"
-          : `Remove ${unique.length} selected profiles?`,
-      )
-    ) {
-      return;
-    }
     setBulkPending(true);
     try {
       const results = await Promise.all(
@@ -186,12 +179,8 @@ export function ResumeProfilesTable({
     } finally {
       setBulkPending(false);
       setPendingId(null);
+      setPendingRemove([]);
     }
-  }
-
-  async function remove(id: string) {
-    setPendingId(id);
-    await removeIds([id]);
   }
 
   async function saveAssignees(profileId: string, draftAssignees: string[]) {
@@ -275,7 +264,7 @@ export function ResumeProfilesTable({
               type="button"
               className="rounded-xl border border-[var(--danger)]/30 bg-[var(--danger-soft)] px-4 py-2.5 text-sm font-medium text-[var(--danger)] disabled:opacity-60"
               disabled={bulkPending || selectedIds.length === 0}
-              onClick={() => void removeIds(selectedIds)}
+              onClick={() => setPendingRemove(selectedIds)}
             >
               {bulkPending
                 ? "Removing…"
@@ -556,7 +545,7 @@ export function ResumeProfilesTable({
                               type="button"
                               className="rounded-lg border border-[var(--danger)]/30 bg-[var(--danger-soft)] px-2.5 py-1 text-xs font-medium text-[var(--danger)]"
                               disabled={pendingId === profile.id}
-                              onClick={() => remove(profile.id)}
+                              onClick={() => setPendingRemove([profile.id])}
                             >
                               Remove
                             </button>
@@ -593,6 +582,26 @@ export function ResumeProfilesTable({
           }}
         />
       </div>
+
+      <DangerConfirm
+        open={pendingRemove.length > 0}
+        title={
+          pendingRemove.length === 1
+            ? "Remove this profile?"
+            : `Remove ${pendingRemove.length} profiles?`
+        }
+        message={
+          pendingRemove.length === 1
+            ? "This profile will be deleted."
+            : "These profiles will be deleted."
+        }
+        confirmLabel={pendingRemove.length === 1 ? "Remove profile" : "Remove profiles"}
+        pending={bulkPending}
+        onCancel={() => {
+          if (!bulkPending) setPendingRemove([]);
+        }}
+        onConfirm={() => void removeIds(pendingRemove)}
+      />
 
       {canManage ? (
         <AssignUsersDialog

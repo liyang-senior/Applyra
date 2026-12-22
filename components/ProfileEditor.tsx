@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { DangerConfirm } from "@/components/DangerConfirm";
 import { useToast } from "@/components/useToast";
 import type { Account } from "@/lib/server/types";
 import { roleLabel } from "@/lib/server/types";
@@ -321,7 +322,7 @@ export function ProfileEditor({ account }: { account: Account }) {
             </div>
 
             <div className="mt-6 space-y-1 border-t border-[var(--line)] pt-4">
-              {confirm === null ? (
+              {confirm !== "deactivate" ? (
                 <>
                   <button
                     type="button"
@@ -343,9 +344,7 @@ export function ProfileEditor({ account }: { account: Account }) {
               ) : (
                 <div>
                   <p className="text-sm leading-relaxed text-[var(--ink)]">
-                    {confirm === "deactivate"
-                      ? "Deactivate this account? You won’t be able to sign in until an admin reactivates it."
-                      : "Remove this account permanently? This can’t be undone."}
+                    Deactivate this account? You won’t be able to sign in until an admin reactivates it.
                   </p>
                   <div className="mt-3 grid grid-cols-2 gap-2">
                     <button
@@ -361,16 +360,10 @@ export function ProfileEditor({ account }: { account: Account }) {
                       className="inline-flex h-10 cursor-pointer items-center justify-center rounded-full bg-[var(--danger)] text-sm font-medium text-white disabled:opacity-60"
                       disabled={pending !== null}
                       onClick={() =>
-                        void (confirm === "deactivate" ? deactivate() : remove())
+                        void deactivate()
                       }
                     >
-                      {pending
-                        ? confirm === "deactivate"
-                          ? "Deactivating…"
-                          : "Removing…"
-                        : confirm === "deactivate"
-                          ? "Deactivate"
-                          : "Remove"}
+                      {pending ? "Deactivating…" : "Deactivate"}
                     </button>
                   </div>
                 </div>
@@ -452,6 +445,17 @@ export function ProfileEditor({ account }: { account: Account }) {
           </section>
         </div>
       </div>
+      <DangerConfirm
+        open={confirm === "remove"}
+        title="Remove this account?"
+        message="This account will be deleted."
+        confirmLabel="Remove account"
+        pending={pending === "remove"}
+        onCancel={() => {
+          if (pending !== "remove") setConfirm(null);
+        }}
+        onConfirm={() => void remove()}
+      />
     </>
   );
 }

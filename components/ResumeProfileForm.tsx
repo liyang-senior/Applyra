@@ -100,13 +100,7 @@ export function ResumeProfileForm({
     event.preventDefault();
     if (readOnly) return;
     setPending(true);
-    const payload: ResumeProfileData = {
-      ...data,
-      base_skills: skillsText
-        .split("\n")
-        .map((line) => line.trim())
-        .filter(Boolean),
-    };
+    const payload = currentPayload();
 
     try {
       if (mode === "create") {
@@ -163,6 +157,33 @@ export function ResumeProfileForm({
     setSkillsText((parsed.base_skills || []).join("\n"));
   }
 
+  function currentPayload(): ResumeProfileData {
+    return {
+      ...data,
+      base_skills: skillsText
+        .split("\n")
+        .map((line) => line.trim())
+        .filter(Boolean),
+    };
+  }
+
+  function downloadJson() {
+    const payload = currentPayload();
+    const blob = new Blob([`${JSON.stringify(payload, null, 2)}\n`], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    const safeName =
+      payload.name.trim().replace(/[<>:"/\\|?*\u0000-\u001f]+/g, "-") ||
+      "profile";
+    anchor.href = url;
+    anchor.download = `${safeName}.json`;
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast("JSON downloaded.", "ok");
+  }
+
   async function onImportFile(file: File | null) {
     if (!file || readOnly) return;
     try {
@@ -198,37 +219,58 @@ export function ResumeProfileForm({
     <>
       {toastHost}
       <form onSubmit={save} className="space-y-8">
-        {!readOnly ? (
+        {!readOnly || mode === "edit" ? (
           <div className="flex flex-wrap items-center gap-2 soft-card p-4">
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="application/json,.json"
-              className="hidden"
-              onChange={(event) =>
-                void onImportFile(event.target.files?.[0] || null)
-              }
-            />
-            <button
-              type="button"
-              className="rounded-xl border border-[var(--line)] px-3 py-2 text-sm font-medium"
-              onClick={() => fileInputRef.current?.click()}
-            >
-              Import JSON
-            </button>
-            <button
-              type="button"
-              className="rounded-xl border border-[var(--green)] px-3 py-2 text-sm font-medium text-[var(--green-deep)]"
-              onClick={() => setAssignOpen(true)}
-            >
-              Assign users
-              {assigneeIds.length > 0 ? ` (${assigneeIds.length})` : ""}
-            </button>
-            <p className="w-full text-xs text-[var(--muted)] sm:w-auto sm:flex-1">
-              {assigneeSummary.length > 0
-                ? `Assigned: ${assigneeSummary.join(", ")}`
-                : "No users assigned yet. Import a résumé JSON to fill the form."}
-            </p>
+            {!readOnly ? (
+              <>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="application/json,.json"
+                  className="hidden"
+                  onChange={(event) =>
+                    void onImportFile(event.target.files?.[0] || null)
+                  }
+                />
+                <button
+                  type="button"
+                  className="rounded-xl border border-[var(--line)] px-3 py-2 text-sm font-medium"
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  Import JSON
+                </button>
+              </>
+            ) : null}
+            {mode === "edit" ? (
+              <button
+                type="button"
+                className="rounded-xl border border-[var(--line)] px-3 py-2 text-sm font-medium"
+                onClick={downloadJson}
+              >
+                Download JSON
+              </button>
+            ) : null}
+            {!readOnly ? (
+              <button
+                type="button"
+                className="rounded-xl border border-[var(--green)] px-3 py-2 text-sm font-medium text-[var(--green-deep)]"
+                onClick={() => setAssignOpen(true)}
+              >
+                Assign users
+                {assigneeIds.length > 0 ? ` (${assigneeIds.length})` : ""}
+              </button>
+            ) : null}
+            {!readOnly ? (
+              <p className="w-full text-xs text-[var(--muted)] sm:w-auto sm:flex-1">
+                {assigneeSummary.length > 0
+                  ? `Assigned: ${assigneeSummary.join(", ")}`
+                  : "No users assigned yet. Import a résumé JSON to fill the form."}
+              </p>
+            ) : (
+              <p className="w-full text-xs text-[var(--muted)] sm:w-auto sm:flex-1">
+                Download this résumé profile as JSON.
+              </p>
+            )}
           </div>
         ) : null}
 

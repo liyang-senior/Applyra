@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { DangerConfirm } from "@/components/DangerConfirm";
 import { DataTable } from "@/components/DataTable";
 import { useToast } from "@/components/useToast";
 import type { Account, AccountRole } from "@/lib/server/types";
@@ -91,7 +92,6 @@ export function AccountTable({
   }
 
   async function remove(id: string) {
-    setConfirmId(null);
     setPendingId(id);
     try {
       const response = await fetch(`/api/accounts/${id}`, { method: "DELETE" });
@@ -105,6 +105,7 @@ export function AccountTable({
         return;
       }
       showToast("Account removed.", "danger");
+      setConfirmId(null);
       setPendingId(null);
       router.refresh();
     } catch {
@@ -149,7 +150,6 @@ export function AccountTable({
                 "bg-[#f8e8e4] text-[#9d3428]",
               ][index % 5];
               const isYou = account.id === currentUserId;
-              const confirming = confirmId === account.id;
               return (
                 <tr key={account.id}>
                   <td className="px-4 py-3">
@@ -184,26 +184,7 @@ export function AccountTable({
                     {account.joined}
                   </td>
                   <td className="px-4 py-3">
-                    {confirming ? (
-                      <span className="flex justify-end gap-1">
-                        <button
-                          type="button"
-                          className={`${buttonClass} bg-[var(--danger)] text-white hover:bg-[#84291f]`}
-                          disabled={pendingId !== null}
-                          onClick={() => void remove(account.id)}
-                        >
-                          {pendingId === account.id ? "Removing…" : "Confirm remove"}
-                        </button>
-                        <button
-                          type="button"
-                          className={`${buttonClass} hover:bg-black/5`}
-                          onClick={() => setConfirmId(null)}
-                        >
-                          Cancel
-                        </button>
-                      </span>
-                    ) : (
-                      <span className="flex justify-end gap-1">
+                    <span className="flex justify-end gap-1">
                         {canAssignAdmin && account.role === "user" ? (
                           <button
                             type="button"
@@ -265,13 +246,25 @@ export function AccountTable({
                           Remove
                         </button>
                       </span>
-                    )}
                   </td>
                 </tr>
               );
             })}
           </tbody>
       </DataTable>
+      <DangerConfirm
+        open={Boolean(confirmId)}
+        title="Remove this account?"
+        message="This account will be deleted."
+        confirmLabel="Remove account"
+        pending={pendingId !== null && pendingId === confirmId}
+        onCancel={() => {
+          if (pendingId === null) setConfirmId(null);
+        }}
+        onConfirm={() => {
+          if (confirmId) void remove(confirmId);
+        }}
+      />
     </div>
   );
 }
