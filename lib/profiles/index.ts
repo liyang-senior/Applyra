@@ -353,19 +353,29 @@ export async function createResumeProfile(
         return { ok: false, error: "Only the owner can assign profiles to admins." };
       }
     }
-    const nextAssignees =
-      actor?.role === "admin" ? [...new Set([actor.id, ...requested])] : requested;
+    const nextAssignees = actor
+      ? [...new Set([actor.id, ...requested])]
+      : requested;
     await client.query(
       `INSERT INTO resume_profiles (id, data, created_at, updated_at)
        VALUES ($1, $2::jsonb, $3, $3)`,
       [id, JSON.stringify(data), now],
     );
     await setAssignees(client, id, nextAssignees);
+    if (actor) {
+      await client.query(
+        `INSERT INTO resume_profile_assignees (profile_id, user_id)
+         VALUES ($1, $2)
+         ON CONFLICT DO NOTHING`,
+        [id, actor.id],
+      );
+    }
+    const saved = await loadAssignees(client, [id]);
     return {
       ok: true,
       profile: toProfile(
         { id, data, created_at: now, updated_at: now },
-        nextAssignees,
+        (saved.get(id) || []).map((person) => person.id),
       ),
     };
   });
@@ -427,7 +437,9 @@ async function setAssignees(
 ) {
   const unique = [...new Set(assigneeIds.filter(Boolean))];
   await client.query(
-    "DELETE FROM resume_profile_assignees WHERE profile_id = $1",
+    `DELETE FROM resume_profile_assignees
+     WHERE profile_id = $1
+       AND user_id IN (SELECT id FROM users WHERE role <> 'owner')`,
     [profileId],
   );
   if (unique.length === 0) return;

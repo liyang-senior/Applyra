@@ -104,7 +104,7 @@ export function AccountTable({
         window.location.href = "/signin";
         return;
       }
-      showToast("Account removed.", "ok");
+      showToast("Account removed.", "danger");
       setPendingId(null);
       router.refresh();
     } catch {

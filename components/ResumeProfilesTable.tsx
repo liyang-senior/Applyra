@@ -176,7 +176,7 @@ export function ResumeProfilesTable({
           removed.length === 1
             ? "Profile removed."
             : `${removed.length} profiles removed.`,
-          "ok",
+          "danger",
         );
         router.refresh();
       }
