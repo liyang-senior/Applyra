@@ -11,6 +11,7 @@ export type SavedJobLink = {
   profileId: string;
   profileName: string;
   verified: boolean;
+  applied: boolean;
   createdAt: string;
   matchScore: number | null;
   postedAt: string | null;
@@ -25,6 +26,7 @@ type JobRow = {
   profile_id: string;
   profile_name: string;
   verified: boolean;
+  applied: boolean;
   created_at: Date | string;
   match_score: number | null;
   posted_at: Date | string | null;
@@ -47,6 +49,7 @@ function toJob(row: JobRow): SavedJobLink {
     profileId: row.profile_id,
     profileName: row.profile_name || "",
     verified: row.verified,
+    applied: Boolean(row.applied),
     createdAt: new Date(row.created_at).toISOString(),
     matchScore: row.match_score == null ? null : Number(row.match_score),
     postedAt: row.posted_at ? new Date(row.posted_at).toISOString() : null,
@@ -76,7 +79,7 @@ export async function listScrapedJobs(
     }
     const result = await client.query<JobRow>(
       `SELECT id, job_title, company_name, job_link, profile_id, profile_name,
-              verified, created_at, match_score, posted_at, external_job_id
+              verified, applied, created_at, match_score, posted_at, external_job_id
        FROM (
          SELECT DISTINCT ON (COALESCE(NULLIF(j.dedupe_key, ''), j.id::text))
            j.id, j.job_title, j.company_name, j.job_link,
@@ -87,7 +90,7 @@ export async function listScrapedJobs(
              LIMIT 1
            ) AS profile_id,
            COALESCE(p.data->>'name', '') AS profile_name,
-           j.verified, j.created_at, j.match_score, j.posted_at, j.external_job_id
+           j.verified, j.applied, j.created_at, j.match_score, j.posted_at, j.external_job_id
          FROM scraped_jobs j
          JOIN resume_profiles p ON p.id = (
            SELECT pid
@@ -243,7 +246,7 @@ export async function listScrapedJobsByIds(
           `SELECT j.id, j.job_title, j.company_name, j.job_link,
                   j.profile_ids[1] AS profile_id,
                   COALESCE(p.data->>'name', '') AS profile_name,
-                  j.verified, j.created_at, j.match_score, j.posted_at, j.external_job_id
+                  j.verified, j.applied, j.created_at, j.match_score, j.posted_at, j.external_job_id
            FROM scraped_jobs j
            LEFT JOIN resume_profiles p ON p.id = j.profile_ids[1]
            WHERE j.id = ANY($1::uuid[])`,
@@ -253,7 +256,7 @@ export async function listScrapedJobsByIds(
           `SELECT j.id, j.job_title, j.company_name, j.job_link,
                   j.profile_ids[1] AS profile_id,
                   COALESCE(p.data->>'name', '') AS profile_name,
-                  j.verified, j.created_at, j.match_score, j.posted_at, j.external_job_id
+                  j.verified, j.applied, j.created_at, j.match_score, j.posted_at, j.external_job_id
            FROM scraped_jobs j
            LEFT JOIN resume_profiles p ON p.id = j.profile_ids[1]
            WHERE j.id = ANY($2::uuid[])
@@ -370,6 +373,21 @@ export async function verifyScrapedJobs(
              )`,
           [userId, clean, verified],
         );
+    return result.rowCount || 0;
+  });
+}
+
+export async function markScrapedJobsApplied(ids: string[]) {
+  const clean = jobIds(ids);
+  if (clean.length === 0) return 0;
+  return withDb(async (client) => {
+    const result = await client.query(
+      `UPDATE scraped_jobs
+       SET applied = true,
+           applied_at = COALESCE(applied_at, NOW())
+       WHERE id = ANY($1::uuid[])`,
+      [clean],
+    );
     return result.rowCount || 0;
   });
 }

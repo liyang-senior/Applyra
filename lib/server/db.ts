@@ -1,6 +1,6 @@
 import { Pool, type PoolClient } from "pg";
 
-const SCHEMA_VERSION = 17;
+const SCHEMA_VERSION = 18;
 
 const globalForPg = globalThis as typeof globalThis & {
   applyraPool?: Pool;
@@ -249,6 +249,14 @@ async function createSchema() {
   await pool.query(`
     ALTER TABLE scraped_jobs
     ADD COLUMN IF NOT EXISTS verified boolean NOT NULL DEFAULT false
+  `);
+  await pool.query(`
+    ALTER TABLE scraped_jobs
+    ADD COLUMN IF NOT EXISTS applied boolean NOT NULL DEFAULT false
+  `);
+  await pool.query(`
+    ALTER TABLE scraped_jobs
+    ADD COLUMN IF NOT EXISTS applied_at timestamptz
   `);
   await pool.query(`
     ALTER TABLE scraped_jobs

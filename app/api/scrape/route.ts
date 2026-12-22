@@ -17,6 +17,7 @@ import {
   deleteScrapedJobsForProfiles,
   listScrapedJobs,
   listScrapedJobsByIds,
+  markScrapedJobsApplied,
   saveScrapedJobs,
   verifyScrapedJobs,
 } from "@/lib/scrape/store";
@@ -107,10 +108,14 @@ export async function POST(request: Request) {
         allUsers: canManageAccounts(user.role),
       });
       if (rows.length === 0) return jsonError("Job links not found.", 404);
-      const removedIds: string[] = [];
+      const appliedIds: string[] = [];
       let missing = 0;
       let failed = 0;
       for (const row of rows) {
+        if (row.applied) {
+          appliedIds.push(row.id);
+          continue;
+        }
         const jobId = row.jobrightJobId || jobrightIdFromLink(row.jobLink);
         if (!jobId) {
           missing += 1;
@@ -118,7 +123,7 @@ export async function POST(request: Request) {
         }
         try {
           await markJobrightApplied(sessionId, jobId);
-          removedIds.push(row.id);
+          appliedIds.push(row.id);
         } catch (error) {
           const message = error instanceof Error ? error.message : "";
           if (
@@ -132,17 +137,15 @@ export async function POST(request: Request) {
           failed += 1;
         }
       }
-      if (removedIds.length > 0) {
-        await deleteScrapedJobs(user.id, removedIds, {
-          allUsers: canManageAccounts(user.role),
-        });
+      if (appliedIds.length > 0) {
+        await markScrapedJobsApplied(appliedIds);
       }
       return NextResponse.json({
         ok: true,
-        applied: removedIds.length,
+        applied: appliedIds.length,
         missing,
         failed,
-        removedIds,
+        appliedIds,
       });
     } catch (error) {
       const message =

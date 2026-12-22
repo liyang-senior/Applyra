@@ -19,11 +19,14 @@ type ScrapedJob = {
   profileId: string;
   profileName: string;
   verified: boolean;
+  applied: boolean;
   createdAt: string;
   matchScore: number | null;
   postedAt: string | null;
   jobrightJobId?: string;
 };
+
+type AppliedFilter = "all" | "open" | "applied";
 
 type SortKey = "company" | "title" | "link" | "match" | "posted";
 type SortDir = "asc" | "desc";
@@ -129,6 +132,8 @@ export function ScrapePanel({
   const [jobrightSignedIn, setJobrightSignedIn] = useState(false);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [copiedIds, setCopiedIds] = useState<string[]>([]);
+  const [freshCopiedIds, setFreshCopiedIds] = useState<string[]>([]);
   const [bulkPending, setBulkPending] = useState<
     "" | "remove" | "remove-all" | "verify" | "applied"
   >("");
@@ -136,10 +141,19 @@ export function ScrapePanel({
   const [pageSize, setPageSize] = useState(10);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [search, setSearch] = useState("");
+  const [appliedFilter, setAppliedFilter] = useState<AppliedFilter>("all");
   const [sortKey, setSortKey] = useState<SortKey>("match");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
   const scrapeAbort = useRef<AbortController | null>(null);
   const jobsRequest = useRef(0);
+
+  useEffect(() => {
+    try {
+      window.localStorage.removeItem("applyraCopiedJobIds");
+    } catch {
+      /* Ignore storage access errors. */
+    }
+  }, []);
 
   useEffect(() => {
     if (!filtersOpen) return;
@@ -205,14 +219,20 @@ export function ScrapePanel({
 
   const visibleJobs = useMemo(() => {
     const owned = profileId ? jobs.filter((job) => job.profileId === profileId) : [];
+    const byApplied =
+      appliedFilter === "applied"
+        ? owned.filter((job) => job.applied)
+        : appliedFilter === "open"
+          ? owned.filter((job) => !job.applied)
+          : owned;
     const query = search.trim().toLowerCase();
     const matched = query
-      ? owned.filter((job) =>
+      ? byApplied.filter((job) =>
           `${job.companyName} ${job.jobTitle} ${job.jobLink}`
             .toLowerCase()
             .includes(query),
         )
-      : owned;
+      : byApplied;
     const postedOf = (job: ScrapedJob) =>
       job.postedAt ? Date.parse(job.postedAt) || 0 : 0;
     return [...matched].sort((a, b) => {
@@ -236,7 +256,7 @@ export function ScrapePanel({
       }
       return sortDir === "asc" ? result : -result;
     });
-  }, [jobs, profileId, search, sortKey, sortDir]);
+  }, [jobs, profileId, search, appliedFilter, sortKey, sortDir]);
 
   const { page: safePage, slice: pageRows } = useMemo(
     () => paginateItems(visibleJobs, page, pageSize),
@@ -286,16 +306,29 @@ export function ScrapePanel({
     setSelectedIds((current) => [...new Set([...current, ...pageIds])]);
   }
 
+  function markCopied(ids: string[]) {
+    if (ids.length === 0) return;
+    setCopiedIds((current) => [...new Set([...current, ...ids])]);
+    setFreshCopiedIds(ids);
+    window.setTimeout(() => {
+      setFreshCopiedIds((current) =>
+        current.filter((id) => !ids.includes(id)),
+      );
+    }, 850);
+  }
+
   async function copyText(text: string, okMessage: string) {
     if (!text.trim()) {
       showToast("Nothing to copy.", "error");
-      return;
+      return false;
     }
     try {
       await navigator.clipboard.writeText(text);
       showToast(okMessage);
+      return true;
     } catch {
       showToast("Could not copy to clipboard.", "error");
+      return false;
     }
   }
 
@@ -577,11 +610,15 @@ export function ScrapePanel({
         applied?: number;
         missing?: number;
         failed?: number;
-        removedIds?: string[];
+        appliedIds?: string[];
       };
-      const removed = new Set(data.removedIds || []);
-      setJobs((current) => current.filter((job) => !removed.has(job.id)));
-      setSelectedIds((current) => current.filter((id) => !removed.has(id)));
+      const appliedIds = new Set(data.appliedIds || []);
+      setJobs((current) =>
+        current.map((job) =>
+          appliedIds.has(job.id) ? { ...job, applied: true } : job,
+        ),
+      );
+      setSelectedIds((current) => current.filter((id) => !appliedIds.has(id)));
       const applied = data.applied || 0;
       const missing = data.missing || 0;
       const failed = data.failed || 0;
@@ -612,11 +649,13 @@ export function ScrapePanel({
 
   function copySelected() {
     const chosen = new Set(selectedIds);
-    const links = jobs.filter((job) => chosen.has(job.id)).map((job) => job.jobLink);
+    const selected = jobs.filter((job) => chosen.has(job.id));
     void copyText(
-      links.join("\n"),
-      `Copied ${links.length} link${links.length === 1 ? "" : "s"}.`,
-    );
+      selected.map((job) => job.jobLink).join("\n"),
+      `Copied ${selected.length} link${selected.length === 1 ? "" : "s"}.`,
+    ).then((ok) => {
+      if (ok) markCopied(selected.map((job) => job.id));
+    });
   }
 
   async function removeAll() {
@@ -966,7 +1005,7 @@ export function ScrapePanel({
                   {selectedProfile ? ` · ${selectedProfile.name}` : ""}
                   {loading
                     ? ""
-                    : search.trim()
+                    : search.trim() || appliedFilter !== "all"
                       ? ` (${visibleJobs.length} of ${jobs.length})`
                       : ` (${jobs.length})`}
                 </h2>
@@ -1048,7 +1087,9 @@ export function ScrapePanel({
                       void copyText(
                         visibleJobs.map((job) => job.jobLink).join("\n"),
                         `Copied ${visibleJobs.length} link${visibleJobs.length === 1 ? "" : "s"}.`,
-                      )
+                      ).then((ok) => {
+                        if (ok) markCopied(visibleJobs.map((job) => job.id));
+                      })
                     }
                   >
                     Copy links
@@ -1056,15 +1097,30 @@ export function ScrapePanel({
                 )}
               </div>
             </div>
-            <input
-              className="w-full max-w-md rounded-xl border border-[var(--line)] bg-white px-3 py-2 text-sm shadow-[inset_0_1px_0_rgba(255,255,255,0.7)]"
-              value={search}
-              placeholder="Search company, title, or link"
-              onChange={(event) => {
-                setSearch(event.target.value);
-                setPage(1);
-              }}
-            />
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                className="w-full max-w-md rounded-xl border border-[var(--line)] bg-white px-3 py-2 text-sm shadow-[inset_0_1px_0_rgba(255,255,255,0.7)]"
+                value={search}
+                placeholder="Search company, title, or link"
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  setPage(1);
+                }}
+              />
+              <select
+                className="rounded-xl border border-[var(--line)] bg-white px-3 py-2 text-sm"
+                value={appliedFilter}
+                aria-label="Filter by applied status"
+                onChange={(event) => {
+                  setAppliedFilter(event.target.value as AppliedFilter);
+                  setPage(1);
+                }}
+              >
+                <option value="all">All links</option>
+                <option value="open">Not applied</option>
+                <option value="applied">Applied</option>
+              </select>
+            </div>
             <DataTable
               minWidth="min-w-[64rem] sm:min-w-0"
               selectable
@@ -1110,6 +1166,7 @@ export function ScrapePanel({
                         </button>
                       </th>
                       <th className="px-4 py-3 text-center font-medium">Verified</th>
+                      <th className="px-4 py-3 text-center font-medium">Applied</th>
                       <th className="px-4 py-3 text-center font-medium"> </th>
                     </tr>
                   </thead>
@@ -1117,26 +1174,32 @@ export function ScrapePanel({
                     {pageRows.length === 0 ? (
                       <tr>
                         <td
-                          colSpan={8}
+                          colSpan={9}
                           className="px-4 py-8 text-center text-[var(--muted)]"
                         >
                           {loading
                             ? "Loading saved links…"
                             : !profileId
                               ? "Select a profile to see its links."
-                              : search.trim()
-                                ? "No links match that search."
+                              : search.trim() || appliedFilter !== "all"
+                                ? "No links match that filter."
                                 : "No job links yet. Run a scrape to collect them."}
                         </td>
                       </tr>
                     ) : (
                       pageRows.map((job, index) => {
                         const accent = scoreTone(job.matchScore);
+                        const copied = copiedIds.includes(job.id);
+                        const freshCopied = freshCopiedIds.includes(job.id);
                         return (
                         <tr
                           key={job.id}
                           data-row-id={job.id}
-                          className={`border-b border-l-4 border-[var(--line)] transition-colors duration-200 last:border-b-0 hover:brightness-[0.98] ${accent.edge} ${job.verified ? "bg-[#f3faf6]" : accent.wash}`}
+                          className={`border-b border-l-4 border-[var(--line)] transition-colors duration-200 last:border-b-0 hover:brightness-[0.98] ${
+                            copied
+                              ? `job-link-copied border-l-[#c4841d]${freshCopied ? " job-link-copied-fresh" : ""}`
+                              : `${accent.edge} ${job.verified ? "bg-[#f3faf6]" : accent.wash}`
+                          }`}
                           style={{ animationDelay: `${index * 35}ms` }}
                         >
                           <td className="px-4 py-3 align-middle">
@@ -1203,16 +1266,35 @@ export function ScrapePanel({
                             </label>
                           </td>
                           <td className="px-4 py-3 align-middle">
+                            <span
+                              className={
+                                job.applied
+                                  ? "rounded-full bg-[#e3f1f5] px-2 py-0.5 text-xs font-medium text-[#1f5f73]"
+                                  : "rounded-full bg-white/80 px-2 py-0.5 text-xs text-[var(--muted)]"
+                              }
+                            >
+                              {job.applied ? "Applied" : "Open"}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 align-middle">
                             <div className="flex justify-end gap-2">
                               <button
                                 type="button"
-                                className="rounded-lg border border-[#c4841d]/30 bg-[#f8ecd4] px-2.5 py-1 text-xs font-medium text-[#8a5a12] transition duration-200 hover:-translate-y-0.5 active:translate-y-0"
+                                className={
+                                  copied
+                                    ? "rounded-lg border border-[#0e7a45]/35 bg-[linear-gradient(180deg,#f4fbf7_0%,#e3f3ea_100%)] px-2.5 py-1 text-xs font-medium text-[#0c693b] shadow-[0_0_0_1px_rgba(196,132,29,0.18)] transition duration-200 hover:-translate-y-0.5 active:translate-y-0"
+                                    : "rounded-lg border border-[#c4841d]/30 bg-[#f8ecd4] px-2.5 py-1 text-xs font-medium text-[#8a5a12] transition duration-200 hover:-translate-y-0.5 active:translate-y-0"
+                                }
                                 disabled={busy}
                                 onClick={() =>
-                                  void copyText(job.jobLink, "Link copied.")
+                                  void copyText(job.jobLink, "Link copied.").then(
+                                    (ok) => {
+                                      if (ok) markCopied([job.id]);
+                                    },
+                                  )
                                 }
                               >
-                                Copy
+                                {copied ? "Copied" : "Copy"}
                               </button>
                               <button
                                 type="button"

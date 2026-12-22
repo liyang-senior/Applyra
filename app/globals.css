@@ -555,6 +555,38 @@ input[type="reset"]:disabled {
   .tone-list > li:nth-child(n + 11) { animation-delay: 0.32s; }
 }
 
+@keyframes job-copied-sheen {
+  0% {
+    background-position: 130% 0, 0 0;
+  }
+  100% {
+    background-position: -30% 0, 0 0;
+  }
+}
+
+.app-table tbody tr.job-link-copied td {
+  background-color: #fff8ea;
+  background-image:
+    linear-gradient(105deg, transparent 34%, rgba(255, 255, 255, 0.78) 50%, transparent 66%),
+    linear-gradient(90deg, #fff4dc 0%, #f7fbf4 52%, #eaf6ef 100%);
+  background-size: 220% 100%, 100% 100%;
+  background-repeat: no-repeat;
+  border-top: 1px solid #e0c48a;
+  border-bottom: 1px solid #d4b36a;
+}
+
+.app-table tbody tr.job-link-copied td:first-child {
+  box-shadow: inset 4px 0 0 #c4841d, inset 8px 0 0 #0e7a45;
+}
+
+.app-table tbody tr.job-link-copied td:last-child {
+  box-shadow: inset -1px 0 0 #e0c48a;
+}
+
+.app-table tbody tr.job-link-copied-fresh td {
+  animation: job-copied-sheen 0.8s ease;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -594,6 +626,15 @@ input[type="reset"]:disabled {
     to {
       opacity: 1;
       transform: none;
+    }
+  }
+
+  @keyframes job-copied-sheen {
+    from {
+      background-position: 0 0, 0 0;
+    }
+    to {
+      background-position: 0 0, 0 0;
     }
   }
 }
