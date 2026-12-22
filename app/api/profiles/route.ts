@@ -32,12 +32,12 @@ export async function GET(request: Request) {
   const owner = isOwner(user.role);
   const assigneeIds = owner ? assigneeIdsFrom(url) : [];
   if (url.searchParams.get("view") === "info") {
-    const profiles = canManageAccounts(user.role)
-      ? await listAllProfileInfo(owner ? assigneeIds : [])
+    const profiles = owner
+      ? await listAllProfileInfo(assigneeIds)
       : await listAssignedProfileInfo(user.id);
     return NextResponse.json({ profiles });
   }
-  if (canManageAccounts(user.role)) {
+  if (owner) {
     const profiles = await listResumeProfiles({
       userName: url.searchParams.get("userName") || undefined,
       userEmail: url.searchParams.get("userEmail") || undefined,

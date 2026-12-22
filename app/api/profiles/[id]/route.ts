@@ -33,6 +33,9 @@ export async function PATCH(request: Request, { params }: Params) {
   }
 
   const { id } = await params;
+  if (!(await userCanAccessProfile(user, id))) {
+    return jsonError("Profile not found.", 404);
+  }
   let body: { data?: unknown };
   try {
     body = (await request.json()) as { data?: unknown };
@@ -55,6 +58,9 @@ export async function DELETE(request: Request, { params }: Params) {
   }
 
   const { id } = await params;
+  if (!(await userCanAccessProfile(user, id))) {
+    return jsonError("Profile not found.", 404);
+  }
   const removed = await deleteResumeProfile(id);
   if (!removed) return jsonError("Profile not found.", 404);
   return NextResponse.json({ ok: true });

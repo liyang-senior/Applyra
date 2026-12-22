@@ -8,7 +8,6 @@ import {
   type ResumeProfileListItem,
 } from "@/lib/profiles/types";
 import type { Account } from "@/lib/server/types";
-import { isStaff } from "@/lib/server/types";
 
 type ProfileRow = {
   id: string;
@@ -315,7 +314,7 @@ export async function userCanAccessProfile(
   viewer: Account,
   profileId: string,
 ): Promise<boolean> {
-  if (isStaff(viewer.role)) return true;
+  if (viewer.role === "owner") return true;
   return withDb(async (client) => {
     const result = await client.query(
       `SELECT 1 FROM resume_profile_assignees

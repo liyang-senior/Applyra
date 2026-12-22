@@ -24,7 +24,7 @@ export default async function ProfilesPage() {
   const canManage = canManageAccounts(user.role);
   const owner = isOwner(user.role);
   const [profiles, assignableUsers] = await Promise.all([
-    canManage ? listResumeProfiles() : listProfilesForUser(user.id),
+    owner ? listResumeProfiles() : listProfilesForUser(user.id),
     canManage
       ? listAssignableAccounts(owner ? "staff" : "users")
       : Promise.resolve([]),

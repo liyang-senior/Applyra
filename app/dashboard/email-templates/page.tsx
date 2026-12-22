@@ -26,7 +26,7 @@ export default async function EmailTemplatesPage() {
   const owner = isOwner(user.role);
   const [templates, profiles, assignees] = await Promise.all([
     listEmailTemplates(),
-    staff ? listResumeProfiles() : listProfilesForUser(user.id),
+    owner ? listResumeProfiles() : listProfilesForUser(user.id),
     owner ? listAssignableAccounts() : Promise.resolve([]),
   ]);
 
@@ -34,8 +34,8 @@ export default async function EmailTemplatesPage() {
     <DashboardShell user={user} active="email-templates">
       <PageHeading title="Email templates">
         Pick a profile, copy a reply with their first name, or expand a title
-        to read the full template. Admins and the owner can choose any
-        profile. Other accounts choose a profile assigned to them.
+        to read the full template. The owner can choose any profile. Admins
+        and other accounts choose a profile assigned to them.
       </PageHeading>
       <EmailTemplatesPanel
         initialTemplates={templates}

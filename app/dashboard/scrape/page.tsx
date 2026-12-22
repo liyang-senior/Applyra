@@ -23,9 +23,7 @@ export default async function ScrapePage() {
 
   const owner = isOwner(user.role);
   const [profiles, assignees] = await Promise.all([
-    canManageAccounts(user.role)
-      ? listResumeProfiles()
-      : listProfilesForUser(user.id),
+    owner ? listResumeProfiles() : listProfilesForUser(user.id),
     owner ? listAssignableAccounts() : Promise.resolve([]),
   ]);
 

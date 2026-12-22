@@ -9,7 +9,7 @@ import {
   listProfilesForUser,
   listResumeProfiles,
 } from "@/lib/profiles";
-import { canManageAccounts, isOwner } from "@/lib/server/types";
+import { isOwner } from "@/lib/server/types";
 
 export const dynamic = "force-dynamic";
 
@@ -23,9 +23,7 @@ export default async function GeneratePage() {
 
   const owner = isOwner(user.role);
   const [profiles, assignees] = await Promise.all([
-    canManageAccounts(user.role)
-      ? listResumeProfiles()
-      : listProfilesForUser(user.id),
+    owner ? listResumeProfiles() : listProfilesForUser(user.id),
     owner ? listAssignableAccounts() : Promise.resolve([]),
   ]);
 
