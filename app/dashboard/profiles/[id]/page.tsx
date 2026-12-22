@@ -9,7 +9,7 @@ import {
   listAssignableAccounts,
   userCanAccessProfile,
 } from "@/lib/profiles";
-import { canManageAccounts } from "@/lib/server/types";
+import { canManageAccounts, isOwner } from "@/lib/server/types";
 
 export const dynamic = "force-dynamic";
 
@@ -27,11 +27,16 @@ export default async function EditProfilePage({ params }: Params) {
   if (!(await userCanAccessProfile(user, id))) notFound();
 
   const canManage = canManageAccounts(user.role);
+  const owner = isOwner(user.role);
   const [profile, assignableUsers] = await Promise.all([
     getResumeProfile(id),
-    canManage ? listAssignableAccounts() : Promise.resolve([]),
+    canManage
+      ? listAssignableAccounts(owner ? "staff" : "users")
+      : Promise.resolve([]),
   ]);
   if (!profile) notFound();
+  const canAssign =
+    owner || (user.role === "admin" && profile.assigneeIds.includes(user.id));
 
   return (
     <DashboardShell user={user} active="profiles">
@@ -47,6 +52,7 @@ export default async function EditProfilePage({ params }: Params) {
         initialAssignees={profile.assigneeIds}
         assignableUsers={assignableUsers}
         readOnly={!canManage}
+        canAssign={canAssign}
       />
     </DashboardShell>
   );

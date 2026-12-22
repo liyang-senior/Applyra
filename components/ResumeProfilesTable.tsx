@@ -13,7 +13,7 @@ import {
   type ProfileGender,
   type ResumeProfileListItem,
 } from "@/lib/profiles/types";
-import type { Account } from "@/lib/server/types";
+import type { Account, AccountRole } from "@/lib/server/types";
 
 async function readError(response: Response) {
   try {
@@ -31,11 +31,13 @@ export function ResumeProfilesTable({
   assignableUsers,
   canManage = true,
   assigneeChoices,
+  viewer,
 }: {
   profiles: ResumeProfileListItem[];
   assignableUsers: Account[];
   canManage?: boolean;
   assigneeChoices?: Account[];
+  viewer?: { id: string; role: AccountRole };
 }) {
   const router = useRouter();
   const { showToast, toastHost } = useToast();
@@ -208,13 +210,20 @@ export function ResumeProfilesTable({
         profile?: { assigneeIds?: string[] };
       };
       const ids = data.profile?.assigneeIds || draftAssignees;
-      const people = assignableUsers
-        .filter((account) => ids.includes(account.id))
-        .map((account) => ({
-          id: account.id,
-          name: account.name,
-          email: account.email,
-        }));
+      const assignableIds = new Set(assignableUsers.map((account) => account.id));
+      const kept = (assignProfile?.assignees || []).filter(
+        (person) => !assignableIds.has(person.id),
+      );
+      const people = [
+        ...kept,
+        ...assignableUsers
+          .filter((account) => ids.includes(account.id))
+          .map((account) => ({
+            id: account.id,
+            name: account.name,
+            email: account.email,
+          })),
+      ];
       profilesQuery.setRows((prev) =>
         prev.map((item) =>
           item.id === profileId ? { ...item, assignees: people } : item,
@@ -521,13 +530,16 @@ export function ResumeProfilesTable({
                             ))}
                           </ul>
                         )}
-                        <button
-                          type="button"
-                          className="mt-1 text-xs font-medium text-[var(--green-deep)]"
-                          onClick={() => setAssignProfile(profile)}
-                        >
-                          Assign
-                        </button>
+                        {viewer?.role === "admin" &&
+                        !profile.assignees.some((person) => person.id === viewer.id) ? null : (
+                          <button
+                            type="button"
+                            className="mt-1 text-xs font-medium text-[var(--green-deep)]"
+                            onClick={() => setAssignProfile(profile)}
+                          >
+                            Assign
+                          </button>
+                        )}
                       </td>
                     ) : null}
                     <td className="px-3 py-3 sm:px-4">
@@ -587,8 +599,16 @@ export function ResumeProfilesTable({
           open={Boolean(assignProfile)}
           profileName={assignProfile?.name || ""}
           users={assignableUsers}
+          description={
+            viewer?.role === "admin"
+              ? `${assignProfile?.name || "This profile"} — pick users who can use this profile.`
+              : `${assignProfile?.name || "This profile"} — pick admins and users who can use this profile.`
+          }
           selectedIds={
-            assignProfile?.assignees.map((person) => person.id) || []
+            assignProfile?.assignees
+              .map((person) => person.id)
+              .filter((id) => assignableUsers.some((account) => account.id === id)) ||
+            []
           }
           pending={Boolean(assignProfile && pendingId === assignProfile.id)}
           onClose={() => setAssignProfile(null)}

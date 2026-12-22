@@ -22,23 +22,29 @@ export default async function ProfilesPage() {
   if (!user) redirect("/signin");
 
   const canManage = canManageAccounts(user.role);
+  const owner = isOwner(user.role);
   const [profiles, assignableUsers] = await Promise.all([
     canManage ? listResumeProfiles() : listProfilesForUser(user.id),
-    canManage ? listAssignableAccounts() : Promise.resolve([]),
+    canManage
+      ? listAssignableAccounts(owner ? "staff" : "users")
+      : Promise.resolve([]),
   ]);
 
   return (
     <DashboardShell user={user} active="profiles">
       <PageHeading title="Profiles">
-        {canManage
-          ? "Add resume profiles, assign them to users (not owners), and filter by assignee, gender, or tech stack."
-          : "Résumé profiles assigned to you. Open Detail to view (editing is disabled)."}
+        {owner
+          ? "Add resume profiles, assign them to admins and users, and filter by assignee, gender, or tech stack."
+          : canManage
+            ? "Assign profiles that are assigned to you. You can assign those profiles to users."
+            : "Résumé profiles assigned to you. Open Detail to view."}
       </PageHeading>
       <ResumeProfilesTable
         profiles={profiles}
         assignableUsers={assignableUsers}
         canManage={canManage}
-        assigneeChoices={isOwner(user.role) ? assignableUsers : undefined}
+        assigneeChoices={owner ? assignableUsers : undefined}
+        viewer={{ id: user.id, role: user.role }}
       />
     </DashboardShell>
   );

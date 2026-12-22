@@ -5,7 +5,7 @@ import { PageHeading } from "@/components/PageHeading";
 import { ResumeProfileForm } from "@/components/ResumeProfileForm";
 import { getCurrentAccount } from "@/lib/server/auth";
 import { listAssignableAccounts } from "@/lib/profiles";
-import { canManageAccounts } from "@/lib/server/types";
+import { canManageAccounts, isOwner } from "@/lib/server/types";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +18,9 @@ export default async function NewProfilePage() {
   if (!user) redirect("/signin");
   if (!canManageAccounts(user.role)) redirect("/dashboard");
 
-  const assignableUsers = await listAssignableAccounts();
+  const assignableUsers = await listAssignableAccounts(
+    isOwner(user.role) ? "staff" : "users",
+  );
 
   return (
     <DashboardShell user={user} active="profiles">

@@ -53,6 +53,7 @@ export function ResumeProfileForm({
   initialAssignees,
   assignableUsers,
   readOnly = false,
+  canAssign = true,
 }: {
   mode: "create" | "edit";
   profileId?: string;
@@ -60,6 +61,7 @@ export function ResumeProfileForm({
   initialAssignees?: string[];
   assignableUsers: Account[];
   readOnly?: boolean;
+  canAssign?: boolean;
 }) {
   const router = useRouter();
   const { showToast, toastHost } = useToast();
@@ -135,11 +137,18 @@ export function ResumeProfileForm({
         setPending(false);
         return;
       }
-      await fetch(`/api/profiles/${profileId}/assignees`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ assigneeIds }),
-      });
+      if (canAssign) {
+        const assigned = await fetch(`/api/profiles/${profileId}/assignees`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ assigneeIds }),
+        });
+        if (!assigned.ok) {
+          showToast(await readError(assigned), "error");
+          setPending(false);
+          return;
+        }
+      }
       showToast("Profile updated.", "ok");
       router.refresh();
       setPending(false);
@@ -582,7 +591,7 @@ export function ResumeProfileForm({
                   : "Save changes"}
             </button>
           ) : null}
-          {!readOnly ? (
+          {!readOnly && canAssign ? (
             <button
               type="button"
               className="rounded-xl border border-[var(--green)] px-4 py-2.5 text-sm font-medium text-[var(--green-deep)]"
@@ -603,10 +612,17 @@ export function ResumeProfileForm({
       </form>
 
       <AssignUsersDialog
-        open={assignOpen}
+        open={assignOpen && canAssign}
         profileName={data.name.trim() || "New profile"}
         users={assignableUsers}
-        selectedIds={assigneeIds}
+        description={
+          assignableUsers.some((account) => account.role === "admin")
+            ? `${data.name.trim() || "This profile"} — pick admins and users who can use this profile.`
+            : `${data.name.trim() || "This profile"} — pick users who can use this profile.`
+        }
+        selectedIds={assigneeIds.filter((id) =>
+          assignableUsers.some((account) => account.id === id),
+        )}
         onClose={() => setAssignOpen(false)}
         onSave={(ids) => {
           setAssigneeIds(ids);

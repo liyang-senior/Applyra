@@ -72,7 +72,9 @@ async function loadAssignees(
   return map;
 }
 
-export async function listAssignableAccounts(): Promise<Account[]> {
+export async function listAssignableAccounts(
+  audience: "staff" | "users" = "staff",
+): Promise<Account[]> {
   return withDb(async (client) => {
     const result = await client.query<{
       id: string;
@@ -84,8 +86,9 @@ export async function listAssignableAccounts(): Promise<Account[]> {
     }>(
       `SELECT id, email, name, role, active, created_at
        FROM users
-       WHERE role <> 'owner'
+       WHERE role = ANY($1::text[])
        ORDER BY name ASC, email ASC`,
+      [audience === "users" ? ["user"] : ["admin", "user"]],
     );
     return result.rows.map((row) => ({
       id: row.id,
@@ -326,6 +329,7 @@ export async function userCanAccessProfile(
 export async function createResumeProfile(
   dataInput: unknown,
   assigneeIds: string[] = [],
+  actor?: Account,
 ): Promise<{ ok: true; profile: ResumeProfile } | { ok: false; error: string }> {
   const data = sanitizeProfileData(dataInput);
   if (!data) return { ok: false, error: "Enter a profile name." };
@@ -339,13 +343,32 @@ export async function createResumeProfile(
   return withDb(async (client) => {
     const id = randomUUID();
     const now = new Date();
+    const requested = [...new Set(assigneeIds.filter(Boolean))];
+    if (actor?.role === "admin") {
+      const blocked = await client.query(
+        `SELECT 1 FROM users
+         WHERE id = ANY($1::uuid[]) AND role = 'admin'`,
+        [requested],
+      );
+      if ((blocked.rowCount || 0) > 0) {
+        return { ok: false, error: "Only the owner can assign profiles to admins." };
+      }
+    }
+    const nextAssignees =
+      actor?.role === "admin" ? [...new Set([actor.id, ...requested])] : requested;
     await client.query(
       `INSERT INTO resume_profiles (id, data, created_at, updated_at)
        VALUES ($1, $2::jsonb, $3, $3)`,
       [id, JSON.stringify(data), now],
     );
-    await setAssignees(client, id, assigneeIds);
-    return { ok: true, profile: toProfile({ id, data, created_at: now, updated_at: now }, assigneeIds) };
+    await setAssignees(client, id, nextAssignees);
+    return {
+      ok: true,
+      profile: toProfile(
+        { id, data, created_at: now, updated_at: now },
+        nextAssignees,
+      ),
+    };
   });
 }
 
@@ -428,6 +451,7 @@ async function setAssignees(
 export async function assignResumeProfile(
   profileId: string,
   assigneeIds: string[],
+  actor: Account,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   return withDb(async (client) => {
     const existing = await client.query(
@@ -435,7 +459,65 @@ export async function assignResumeProfile(
       [profileId],
     );
     if (!existing.rows[0]) return { ok: false, error: "Profile not found." };
-    await setAssignees(client, profileId, assigneeIds);
+
+    const requested = [...new Set(assigneeIds.filter(Boolean))];
+    if (actor.role === "owner") {
+      await setAssignees(client, profileId, requested);
+      return { ok: true };
+    }
+    if (actor.role !== "admin") {
+      return { ok: false, error: "Only admins can assign profiles." };
+    }
+
+    const mine = await client.query(
+      `SELECT 1 FROM resume_profile_assignees
+       WHERE profile_id = $1 AND user_id = $2`,
+      [profileId, actor.id],
+    );
+    if (!mine.rows[0]) {
+      return { ok: false, error: "You can assign only profiles assigned to you." };
+    }
+
+    const accounts =
+      requested.length === 0
+        ? []
+        : (
+            await client.query<{ id: string; role: string }>(
+              `SELECT id, role FROM users WHERE id = ANY($1::uuid[])`,
+              [requested],
+            )
+          ).rows;
+    const already = new Set(
+      (
+        await client.query<{ user_id: string }>(
+          `SELECT user_id FROM resume_profile_assignees WHERE profile_id = $1`,
+          [profileId],
+        )
+      ).rows.map((row) => row.user_id),
+    );
+    if (
+      accounts.some(
+        (account) =>
+          (account.role === "admin" || account.role === "owner") &&
+          !already.has(account.id),
+      )
+    ) {
+      return { ok: false, error: "Only the owner can assign profiles to admins." };
+    }
+
+    const keptAdmins = (
+      await client.query<{ user_id: string }>(
+        `SELECT a.user_id
+         FROM resume_profile_assignees a
+         JOIN users u ON u.id = a.user_id
+         WHERE a.profile_id = $1 AND u.role = 'admin'`,
+        [profileId],
+      )
+    ).rows.map((row) => row.user_id);
+    const users = accounts
+      .filter((account) => account.role === "user")
+      .map((account) => account.id);
+    await setAssignees(client, profileId, [...keptAdmins, ...users]);
     return { ok: true };
   });
 }

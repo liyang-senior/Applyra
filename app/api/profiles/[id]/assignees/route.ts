@@ -24,8 +24,12 @@ export async function PUT(request: Request, { params }: Params) {
   const result = await assignResumeProfile(
     id,
     Array.isArray(body.assigneeIds) ? body.assigneeIds.map(String) : [],
+    user,
   );
-  if (!result.ok) return jsonError(result.error, 404);
+  if (!result.ok) {
+    const status = result.error === "Profile not found." ? 404 : 403;
+    return jsonError(result.error, status);
+  }
 
   const profile = await getResumeProfile(id);
   return NextResponse.json({ profile });

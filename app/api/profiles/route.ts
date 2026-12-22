@@ -69,6 +69,7 @@ export async function POST(request: Request) {
   const result = await createResumeProfile(
     body.data,
     Array.isArray(body.assigneeIds) ? body.assigneeIds.map(String) : [],
+    user,
   );
   if (!result.ok) return jsonError(result.error, 400);
   return NextResponse.json({ profile: result.profile }, { status: 201 });
